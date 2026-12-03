@@ -74,22 +74,29 @@ public class AiChatServiceImpl implements AiChatService {
             return "草稿已过期或不存在，请重新告诉 AI 您的预约需求。";
         }
         try {
-            // 2. 解析 JSON (这里用简单的 Fastjson 或 Jackson)
+            // 2. 解析 JSON 并做归属与空值防线校验
             JSONObject json = JSON.parseObject(draft);
+            if (json == null) {
+                return "草稿数据异常，请重新发起预约。";
+            }
             Long scheduleId = json.getLong("scheduleId");
             Long studentId = json.getLong("studentId");
-            Boolean adjusted = json.getBoolean("adjusted");
+            if (scheduleId == null || !currentStudentId.equals(studentId)) {
+                return "草稿校验失败，请重新发起预约。";
+            }
+            boolean adjusted = Boolean.TRUE.equals(json.getBoolean("adjusted"));
 
             // 3. 组装你原来微服务下单用的 DTO
             ReservationCreateDTO dto = new ReservationCreateDTO();
             dto.setScheduleId(scheduleId);
-            dto.setAdjusted(adjusted); // 如果是调剂，你需要在这里处理
+            dto.setAdjusted(adjusted);
             if (adjusted) {
-                dto.setAdjustReason(json.getString("adjustReason") == null ? "AI智能调剂" : json.getString("adjustReason"));
+                String adjustReason = json.getString("adjustReason");
+                dto.setAdjustReason((adjustReason == null || adjustReason.isBlank()) ? "AI智能调剂预约" : adjustReason);
             }
 
-            // 4. 调用create
-            reservationService.create(dto, studentId);
+            // 4. 调用 create（使用当前登录态学员 ID）
+            reservationService.create(dto, currentStudentId);
 
             return "预约成功！您的排班 ID 是：" + scheduleId;
 
